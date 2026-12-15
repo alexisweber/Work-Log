@@ -1,0 +1,378 @@
+/* ==========================================================================
+   Work log dashboard · style.css
+
+   1. Tokens (same palette as the work log widget, plus chart series)
+   2. Base and layout
+   3. Side panel
+   4. Header toggles and period
+   5. Chart, legend, tooltip, table
+   6. Footer and utilities
+   ========================================================================== */
+
+
+/* 1. Tokens ----------------------------------------------------------------
+   --ink … --focus match the work log widget, so both embeds look alike.
+   --c-* are the Category colors (validated for color-vision deficiency, in
+   this order). Types use shades of their Category's color, set in app.js.
+   Dark mode uses its own steps of the same hues. */
+
+:root {
+  --ink:    #1E2A2F;
+  --muted:  #5E6B70;
+  --paper:  #FFFFFF;
+  --field:  #F1F4F3;
+  --rule:   #D6DDDA;
+  --focus:  #2B5FAE;
+  --shadow-fill: #E6EAE8;   /* "No Logs" pie and empty bars */
+
+  --c-experiment:    #257de0;
+  --c-analysis:      #f47230;
+  --c-dissemination: #00b894;
+  --c-support:       #f2a600;
+  --c-extra1:        #ee7fac;
+  --c-extra2:        #008a17;
+  --c-extra3:        #6a4ce2;
+  --c-extra4:        #ec4647;
+  --c-none:          #9AA5A1;
+
+  --font: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 6px;
+  --lift: 0 6px 18px rgb(0 0 0 / 0.14);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink:    #E6EBE9;
+    --muted:  #9AA7A3;
+    --paper:  #191919;
+    --field:  #252827;
+    --rule:   #3A3F3D;
+    --focus:  #7FA6E8;
+    --shadow-fill: #2C302E;
+    --c-experiment:    #338ced;
+    --c-analysis:      #e76624;
+    --c-dissemination: #00a888;
+    --c-support:       #d28e05;
+    --c-extra1:        #e24d8b;
+    --c-extra2:        #0aac23;
+    --c-extra3:        #9887ef;
+    --c-extra4:        #eb6263;
+    --c-none:          #6F7A76;
+    --lift: 0 6px 18px rgb(0 0 0 / 0.5);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ink:    #E6EBE9;
+  --muted:  #9AA7A3;
+  --paper:  #191919;
+  --field:  #252827;
+  --rule:   #3A3F3D;
+  --focus:  #7FA6E8;
+  --shadow-fill: #2C302E;
+  --c-experiment:    #338ced;
+  --c-analysis:      #e76624;
+  --c-dissemination: #00a888;
+  --c-support:       #d28e05;
+  --c-extra1:        #e24d8b;
+  --c-extra2:        #0aac23;
+  --c-extra3:        #9887ef;
+  --c-extra4:        #eb6263;
+  --c-none:          #6F7A76;
+  --lift: 0 6px 18px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+
+/* 2. Base and layout -------------------------------------------------------- */
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 14px/1.45 var(--font);
+}
+
+button { font: inherit; color: inherit; }
+
+.dash {
+  display: flex;
+  min-height: 100vh;
+}
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 14px 16px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+
+/* 3. Side panel ------------------------------------------------------------- */
+
+.side {
+  flex: none;
+  width: 132px;
+  border-right: 1px solid var(--rule);
+  padding: 10px 8px;
+  transition: width 0.18s ease;
+}
+
+.side__toggle {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 0 8px auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.side__toggle svg,
+.arrow svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.18s ease;
+}
+
+.side__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.side__btn {
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.side__btn:hover { background: var(--field); color: var(--ink); }
+.side__btn[aria-pressed="true"] { background: var(--field); color: var(--ink); font-weight: 600; }
+
+/* Collapsed: a rail with only the toggle. */
+.dash.is-collapsed .side { width: 46px; }
+.dash.is-collapsed .side__list { display: none; }
+.dash.is-collapsed .side__toggle { margin: 0 auto; }
+.dash.is-collapsed .side__toggle svg { transform: rotate(180deg); }
+
+
+/* 4. Header toggles and period --------------------------------------------- */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.seg__btn {
+  display: inline-grid;
+  place-items: center;
+  min-height: 30px;
+  padding: 0.3rem 0.8rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.seg__btn + .seg__btn { border-left: 1px solid var(--rule); }
+.seg__btn:hover:not(:disabled) { color: var(--ink); }
+.seg__btn[aria-pressed="true"] { background: var(--field); color: var(--ink); font-weight: 600; }
+.seg__btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.seg__btn--icon { padding: 0.3rem 0.65rem; }
+.seg__btn--icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.seg__glyph { font-weight: 600; font-size: 0.9rem; line-height: 16px; }
+
+.period {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.arrow {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.arrow:hover { background: var(--field); }
+
+.period__label {
+  min-width: 13rem;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.period__label:hover { background: var(--field); }
+
+
+/* 5. Chart, legend, tooltip, table ------------------------------------------ */
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  min-height: 1rem;
+}
+
+.legend__item { display: inline-flex; align-items: center; gap: 6px; }
+.legend__swatch { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+
+.chart { position: relative; min-height: 320px; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+
+.chart text { fill: var(--ink); font-family: var(--font); }
+.chart .t-muted { fill: var(--muted); }
+.chart .axis line,
+.chart .axis path { stroke: var(--rule); }
+.chart .grid line { stroke: var(--rule); stroke-dasharray: 2 3; opacity: 0.7; }
+.chart .leader { stroke: var(--muted); fill: none; stroke-width: 1; }
+.chart .mark { stroke: var(--paper); stroke-width: 2; cursor: default; }
+.chart .mark:hover,
+.chart .mark:focus { outline: none; filter: brightness(1.08); }
+.chart .shadow { fill: var(--shadow-fill); }
+.chart .empty-title { font-size: 1.1rem; font-weight: 600; fill: var(--muted); }
+
+.chart__msg {
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  color: var(--muted);
+  text-align: center;
+  padding: 0 1rem;
+}
+
+/* Hover box: tinted with the mark's color (set inline as --tip). */
+.tip {
+  position: fixed;
+  z-index: 10;
+  max-width: 260px;
+  padding: 7px 10px;
+  border: 1px solid var(--tip, var(--rule));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--tip, var(--field)) 22%, var(--paper));
+  box-shadow: var(--lift);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  pointer-events: none;
+}
+.tip__head { font-weight: 600; }
+.tip__sub { color: var(--muted); }
+
+.table summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.table table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.table th, .table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+.table td.num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+
+/* 6. Footer and utilities --------------------------------------------------- */
+
+.foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.foot__right { display: flex; align-items: center; gap: 10px; }
+#sync.is-error { color: #C2412F; }
+
+.link-btn {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+[hidden] { display: none !important; }
+
+@media (max-width: 520px) {
+  .main { padding: 12px 10px 8px; }
+  .side { width: 108px; }
+  .period__label { min-width: 0; font-size: 0.95rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
