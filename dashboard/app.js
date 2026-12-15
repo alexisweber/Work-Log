@@ -167,7 +167,19 @@ function clockLabel(date) {
   return `${h % 12 || 12}:${pad(date.getMinutes())} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-const fmtMin = (m) => `${Math.round(m).toLocaleString()} min`;
+/**
+ * Durations: under an hour in minutes ("45 min"), otherwise hours and the
+ * leftover minutes ("6 hr 55 min", "2 hr"). `short` is the compact form for
+ * narrow bar totals ("6h 55m").
+ */
+function fmtMin(m, short = false) {
+  const total = Math.round(m);
+  if (total < 60) return short ? `${total}m` : `${total} min`;
+  const h = Math.floor(total / 60);
+  const rest = total % 60;
+  if (short) return rest ? `${h.toLocaleString()}h ${rest}m` : `${h.toLocaleString()}h`;
+  return rest ? `${h.toLocaleString()} hr ${rest} min` : `${h.toLocaleString()} hr`;
+}
 const fmtPct = (p) => `${p >= 10 || p === 0 ? Math.round(p) : p.toFixed(1)}%`;
 
 
@@ -501,7 +513,7 @@ function niceScale(max) {
 function barFrame(n, { bottom = 36 } = {}) {
   const W = el.chart.clientWidth || 600;
   const H = 340;
-  const m = { top: 30, right: 10, bottom, left: 58 };
+  const m = { top: 38, right: 10, bottom, left: 58 };
   const plotW = W - m.left - m.right;
   const band = plotW / n;
   const barW = Math.max(10, Math.min(56, band * 0.62));
@@ -532,14 +544,20 @@ function drawXLabel(f, i, label, sub) {
 
 function drawTotal(f, i, minutes) {
   if (!minutes) return;
-  // Narrow bars drop " min" (the axis says min) and shorten big numbers.
-  const text = f.band >= 80 ? fmtMin(minutes)
-    : minutes >= 10000 && f.band < 56 ? `${(minutes / 1000).toFixed(1)}k`
-    : Math.round(minutes).toLocaleString();
-  f.svg.append(svgEl('text', {
-    x: f.m.left + f.band * i + f.band / 2, y: f.m.top - 10,
-    'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600,
-  }, text));
+  const x = f.m.left + f.band * i + f.band / 2;
+  const attrs = { x, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 600 };
+  if (f.band >= 92) {
+    f.svg.append(svgEl('text', { ...attrs, y: f.m.top - 10 }, fmtMin(minutes)));
+    return;
+  }
+  // Narrow bars: compact form, hours over minutes ("86h" / "20m").
+  const [hours, rest] = fmtMin(minutes, true).split(' ');
+  if (rest) {
+    f.svg.append(svgEl('text', { ...attrs, y: f.m.top - 21 }, hours));
+    f.svg.append(svgEl('text', { ...attrs, y: f.m.top - 9 }, rest));
+  } else {
+    f.svg.append(svgEl('text', { ...attrs, y: f.m.top - 10 }, hours));
+  }
 }
 
 function segment(f, x, y, h, color, tip) {
@@ -657,9 +675,14 @@ function renderUnitBars(logs, p) {
 
   let toY;
   if (prefs.unit === 'time') {
-    const { max, ticks } = niceScale(Math.max(0, ...units.map((u) => u.total)));
+    // Ticks on whole hours once the tallest bar passes two hours.
+    const most = Math.max(0, ...units.map((u) => u.total));
+    const inHours = most > 120;
+    const scale = niceScale(inHours ? most / 60 : most);
+    const k = inHours ? 60 : 1;
+    const max = scale.max * k;
     toY = (v) => f.m.top + f.plotH - (v / max) * f.plotH;
-    drawYAxis(f, ticks, toY, (t) => t.toLocaleString(), 'min');
+    drawYAxis(f, scale.ticks.map((t) => t * k), toY, (t) => (t === 0 ? '0' : fmtMin(t, true)));
   } else {
     toY = (v) => f.m.top + f.plotH - (v / 100) * f.plotH;
     drawYAxis(f, [0, 25, 50, 75, 100], toY, (t) => `${t}%`);
@@ -730,7 +753,7 @@ function renderTable(rows) {
   const hasUnit = rows.some((r) => r.unit);
   const table = document.createElement('table');
   const head = table.createTHead().insertRow();
-  for (const [text, num] of [...(hasUnit ? [['Period']] : []), [GROUPINGS[prefs.group].label], ['Minutes', 1], ['Share', 1]]) {
+  for (const [text, num] of [...(hasUnit ? [['Period']] : []), [GROUPINGS[prefs.group].label], ['Time', 1], ['Share', 1]]) {
     const th = document.createElement('th');
     th.textContent = text;
     if (num) th.className = 'num';
@@ -739,7 +762,7 @@ function renderTable(rows) {
   const body = table.createTBody();
   for (const [unit, name, min, pct] of lines) {
     const row = body.insertRow();
-    for (const [v, num] of [...(hasUnit ? [[unit]] : []), [name], [min.toLocaleString(), 1], [pct, 1]]) {
+    for (const [v, num] of [...(hasUnit ? [[unit]] : []), [name], [fmtMin(min), 1], [pct, 1]]) {
       const td = row.insertCell();
       td.textContent = v;
       if (num) td.className = 'num';
