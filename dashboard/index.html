@@ -53,9 +53,10 @@
           </button>
         </div>
 
-        <div class="seg" role="group" aria-label="Color by">
-          <button type="button" class="seg__btn" data-group="cat"  aria-pressed="true">Cat.</button>
-          <button type="button" class="seg__btn" data-group="type" aria-pressed="false">Type</button>
+        <div class="dots" role="radiogroup" aria-label="Color by">
+          <button type="button" class="dots__btn" role="radio" data-group="cat"   aria-checked="true"><span class="dots__dot" aria-hidden="true"></span>Cat</button>
+          <button type="button" class="dots__btn" role="radio" data-group="type"  aria-checked="false"><span class="dots__dot" aria-hidden="true"></span>Type</button>
+          <button type="button" class="dots__btn" role="radio" data-group="stage" aria-checked="false"><span class="dots__dot" aria-hidden="true"></span>Stage</button>
         </div>
       </header>
 

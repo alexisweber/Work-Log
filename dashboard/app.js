@@ -1,7 +1,7 @@
 /* ==========================================================================
    Work log dashboard · app.js
 
-   Charts the Work Log database: how logged time splits by Category or Type
+   Charts the Work Log database: how logged time splits by Stage, Category or Type
    for a day, week, month or quarter. Read-only. Data comes from the same
    Cloudflare Worker as the work log widget (GET /logs).
 
@@ -28,27 +28,54 @@ const CONFIG = {
 
 
 /* 2. Taxonomy ---------------------------------------------------------------
-   Same lists as the work log widget. The order here is the order slices,
-   stacks, legends and colors follow, so a color always means the same thing. */
+   Three ways to color the charts: by Stage, Category or Type. Each list is the
+   fixed order slices, stacks, legends and the table follow, so a color always
+   means the same thing. Every group belongs to a color family (a CSS token in
+   style.css); groups sharing a family get shades of it, darkest first.
+   An entry with the property left empty counts as "NA". */
 
-const SUBTYPES = {
-  Experiment: ['Sample Selection', 'Sectioning', 'Imaging', 'FACS', 'Spatial-Sequencing', 'scRNA-seq'],
-  Analysis: ['Pipeline Dev', 'QC', 'Data Integration', 'Spatial Data Preparation', 'scRNA-seq Data Preparation',
-    'Cell-Type Annotation', 'DE', 'Multi-Modal Integration', 'Modeling', 'Optimization', 'Troubleshoot'],
-  Dissemination: ['Figures', 'Slides', 'Writing', 'Speech'],
-  Support: [],
+const NONE = 'NA';
+
+const GROUPINGS = {
+  stage: {
+    label: 'Stage',
+    families: [
+      ['--c-red',    ['Planning']],
+      ['--c-orange', ['Execution']],
+      ['--c-yellow', ['Assessment']],
+      ['--c-green',  ['Finalize']],
+    ],
+  },
+  cat: {
+    label: 'Category',
+    families: [
+      ['--c-blue',   ['Experiment']],
+      ['--c-purple', ['Analysis']],
+      ['--c-green2', ['Dissemination']],
+      ['--c-pink',   ['Support']],
+      ['--c-gray',   ['Participation']],
+    ],
+  },
+  type: {
+    label: 'Type',
+    families: [
+      ['--c-blue',    ['Sample Selection', 'Sectioning', 'Co-embedding', 'Imaging', 'FACS', 'Spatial Sequencing', 'scRNA-seq']],
+      ['--c-purple',  ['Pipeline Dev', 'QC', 'Data Integration', 'Spatial Data Preparation', 'scRNA-seq Data Preparation',
+                       'Cell-Type Annotation', 'DE', 'Multi-Modal Integration', 'Modeling']],
+      ['--c-yellow',  ['Optimization', 'Troubleshoot']],
+      ['--c-green2',  ['Figures', 'Slides', 'Writing', 'Speech']],
+      ['--c-gray',    ['Meeting']],
+      ['--c-orange',  ['Data Management']],
+    ],
+  },
 };
-const CATEGORIES = Object.keys(SUBTYPES);
-const NONE = 'Uncategorized';
 
-const CATEGORY_VAR = {
-  Experiment: '--c-experiment',
-  Analysis: '--c-analysis',
-  Dissemination: '--c-dissemination',
-  Support: '--c-support',
-};
-const EXTRA_VARS = ['--c-extra1', '--c-extra2', '--c-extra3', '--c-extra4'];
+/** Older spellings that should count as the listed name. */
+const ALIASES = { 'Spatial-Sequencing': 'Spatial Sequencing' };
 
+/* An entry with no Type is shown under its Category in Type view, in that
+   Category's color (Support, Participation). */
+const CATEGORY_FAMILY = Object.fromEntries(GROUPINGS.cat.families.flatMap(([v, names]) => names.map((n) => [n, v])));
 
 /* 3. State -------------------------------------------------------------------- */
 
@@ -62,7 +89,7 @@ function loadPrefs() {
       view: VIEWS.includes(saved.view) ? saved.view : base.view,
       shape: saved.shape === 'bar' ? 'bar' : 'pie',
       unit: saved.unit === 'pct' ? 'pct' : 'time',
-      group: saved.group === 'type' ? 'type' : 'cat',
+      group: ['cat', 'type', 'stage'].includes(saved.group) ? saved.group : 'cat',
       collapsed: saved.collapsed === true,
     };
   } catch {
@@ -148,34 +175,28 @@ const fmtPct = (p) => `${p >= 10 || p === 0 ? Math.round(p) : p.toFixed(1)}%`;
 
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-/** What a log counts toward: its Category, or its Type (Support has none). */
+/** What a log counts toward in the current grouping. */
 function groupOf(log) {
+  if (prefs.group === 'stage') return log.stage || NONE;
   if (prefs.group === 'cat') return log.category || NONE;
-  return log.type || log.category || NONE;
+  const type = ALIASES[log.type] || log.type;
+  return type || log.category || NONE;
 }
 
-/** Fixed order of every group, so slices and stacks never reshuffle. */
+/** Position in the fixed order; names not in the lists go after, A–Z; NA last. */
 function groupRank(name) {
-  if (prefs.group === 'cat') {
-    const i = CATEGORIES.indexOf(name);
-    if (i >= 0) return i;
-    return name === NONE ? 999 : 100 + extraCategories().indexOf(name);
-  }
   let i = 0;
-  for (const cat of CATEGORIES) {
-    for (const t of SUBTYPES[cat].length ? SUBTYPES[cat] : [cat]) {
-      if (t === name) return i;
+  for (const [, names] of GROUPINGS[prefs.group].families) {
+    for (const n of names) {
+      if (n === name) return i;
       i++;
     }
   }
-  return name === NONE ? 999 : 500 + name.charCodeAt(0);
+  if (prefs.group === 'type' && CATEGORY_FAMILY[name]) return 200 + Object.keys(CATEGORY_FAMILY).indexOf(name);
+  return name === NONE ? 9999 : 1000;
 }
 
 const byRank = (a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b);
-
-/** Categories in the data that the taxonomy doesn't know (e.g. renamed ones). */
-let extras = [];
-const extraCategories = () => extras;
 
 function hexToRgb(hex) {
   const h = hex.replace('#', '');
@@ -190,31 +211,22 @@ function shade(hex, f) {
   return rgbToHex(hexToRgb(hex).map((v) => v + (target - v) * Math.abs(f)));
 }
 
-function categoryColor(cat) {
-  if (CATEGORY_VAR[cat]) return cssVar(CATEGORY_VAR[cat]);
-  const i = extras.indexOf(cat);
-  return i >= 0 && i < EXTRA_VARS.length ? cssVar(EXTRA_VARS[i]) : cssVar('--c-none');
-}
-
 /**
- * A group's color. Categories take their own color. A Type takes a shade of
- * its Category's color, darkest to lightest in list order, so related types
- * read as one family (21 distinct hues can't all be told apart).
+ * A group's color: its family's color, or a shade of it when the family has
+ * several members (e.g. the blue Types run dark to light in list order), so
+ * neighbors in a stack stay tellable apart. Unlisted names and NA are gray.
  */
 function colorOf(name) {
-  if (name === NONE) return cssVar('--c-none');
-  if (prefs.group === 'cat') return categoryColor(name);
-
-  for (const cat of CATEGORIES) {
-    const types = SUBTYPES[cat];
-    if (name === cat) return categoryColor(cat);
-    const i = types.indexOf(name);
-    if (i >= 0) {
-      const f = types.length === 1 ? 0 : -0.32 + (0.72 * i) / (types.length - 1);
-      return shade(categoryColor(cat), f);
-    }
+  if (name === NONE) return cssVar('--c-na');
+  for (const [token, names] of GROUPINGS[prefs.group].families) {
+    const i = names.indexOf(name);
+    if (i < 0) continue;
+    const base = cssVar(token);
+    if (names.length === 1) return base;
+    return shade(base, -0.28 + (0.62 * i) / (names.length - 1));
   }
-  return cssVar('--c-none');
+  if (prefs.group === 'type' && CATEGORY_FAMILY[name]) return cssVar(CATEGORY_FAMILY[name]);
+  return cssVar('--c-na');
 }
 
 /** Ink that reads on a fill: dark text on light fills, white on dark ones. */
@@ -718,7 +730,7 @@ function renderTable(rows) {
   const hasUnit = rows.some((r) => r.unit);
   const table = document.createElement('table');
   const head = table.createTHead().insertRow();
-  for (const [text, num] of [...(hasUnit ? [['Period']] : []), [prefs.group === 'cat' ? 'Category' : 'Type'], ['Minutes', 1], ['Share', 1]]) {
+  for (const [text, num] of [...(hasUnit ? [['Period']] : []), [GROUPINGS[prefs.group].label], ['Minutes', 1], ['Share', 1]]) {
     const th = document.createElement('th');
     th.textContent = text;
     if (num) th.className = 'num';
@@ -745,7 +757,10 @@ function renderControls() {
   el.sideToggle.title = prefs.collapsed ? 'Expand panel' : 'Collapse panel';
   for (const b of el.viewBtns) b.setAttribute('aria-pressed', String(b.dataset.view === prefs.view));
   for (const b of el.shapeBtns) b.setAttribute('aria-pressed', String(b.dataset.shape === prefs.shape));
-  for (const b of el.groupBtns) b.setAttribute('aria-pressed', String(b.dataset.group === prefs.group));
+  for (const b of el.groupBtns) {
+    b.setAttribute('aria-checked', String(b.dataset.group === prefs.group));
+    b.tabIndex = b.dataset.group === prefs.group ? 0 : -1;
+  }
   // The pie already shows minutes and percent, so the clock / % toggle rests.
   for (const b of el.unitBtns) {
     b.setAttribute('aria-pressed', String(b.dataset.unit === prefs.unit));
@@ -776,7 +791,6 @@ async function render() {
   }
   if (token !== renderToken) return;           // a newer click won
 
-  extras = [...new Set(logs.map((l) => l.category).filter((c) => c && !CATEGORIES.includes(c)))].sort();
   el.period.textContent = p.label(logs);
   el.sync.textContent = `${logs.length} ${logs.length === 1 ? 'entry' : 'entries'}`;
 
@@ -800,6 +814,20 @@ bindToggle(el.viewBtns, 'view');
 bindToggle(el.shapeBtns, 'shape');
 bindToggle(el.unitBtns, 'unit');
 bindToggle(el.groupBtns, 'group');
+
+// The dots are a radio group: arrow keys move the choice.
+for (const b of el.groupBtns) {
+  b.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const list = [...el.groupBtns];
+    const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+    const next = list[(list.indexOf(b) + step + list.length) % list.length];
+    next.click();
+    next.focus();
+  });
+}
 
 el.sideToggle.addEventListener('click', () => {
   prefs.collapsed = !prefs.collapsed;

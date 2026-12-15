@@ -1,6 +1,6 @@
 # Work log dashboard
 
-A Notion-embeddable dashboard that charts the **Work Log** database: how your logged time splits by Category or Type for a day, week, month or quarter. It only reads; it never changes an entry.
+A Notion-embeddable dashboard that charts the **Work Log** database: how your logged time splits by Stage, Category or Type for a day, week, month or quarter. It only reads; it never changes an entry.
 
 | File | Where it runs | Role |
 |---|---|---|
@@ -28,7 +28,7 @@ Durations are **Stop − Start** for each entry (the same as the Duration formul
 **Header toggles:**
 - **Circle / rectangle:** pie chart (default) or stacked bars.
 - **Clock / %:** minutes or percent. Disabled for the pie, which shows both.
-- **Cat. / Type:** color by Category (default) or by Type. Support has no Type, so it appears as "Support" in Type view.
+- **Cat · Type · Stage** (three dots, one always filled): color by Category (default), Type or Stage. Arrow keys move between them. An entry with no Type (Support, Participation) appears under its Category in Type view; an empty property counts as **NA** (light gray).
 
 **Period heading:** the arrows step back and forward one unit; clicking the heading jumps back to the current period. The keyboard ← → keys do the same.
 
@@ -60,11 +60,22 @@ Each slice is labeled outside on a leader line. Inside, it shows its minutes and
 
 ### Colors
 
-Categories have fixed colors (Experiment blue, Analysis orange, Dissemination aqua, Support yellow), chosen to stay distinguishable for color-blind readers, in light and dark. Each Type is a shade of its Category's color, so related types read as one family. With 11 Analysis types, neighboring orange shades can look alike; the labels, hover box and table name them. To change colors, edit the `--c-*` tokens at the top of `style.css`.
+| Color | Stage | Category | Type |
+|---|---|---|---|
+| Red | Planning | | |
+| Orange | Execution | | Data Management |
+| Yellow | Assessment | | Optimization, Troubleshoot |
+| Green | Finalize | Dissemination | Figures, Slides, Writing, Speech |
+| Blue | | Experiment | Sample Selection, Sectioning, Co-embedding, Imaging, FACS, Spatial Sequencing, scRNA-seq |
+| Purple | | Analysis | Pipeline Dev, QC, Data Integration, Spatial Data Preparation, scRNA-seq Data Preparation, Cell-Type Annotation, DE, Multi-Modal Integration, Modeling |
+| Pink | | Support | |
+| Gray | NA (light) | Participation | Meeting |
+
+When several Types share a color, each gets its own shade of it (darkest first, in the order above) so neighbors in a stack can be told apart. The exact colors are tuned so similar pairs (blue/purple, red/orange) stay distinguishable, including for color-blind readers; orange next to yellow in Stage is the one pair that stays close for some color-blind readers, so the labels, hover box and table name them. The lists live in `GROUPINGS` in `app.js` and the colors in the `--c-*` tokens at the top of `style.css`.
 
 ## Notes
 
 - **Weeks** run Monday–Sunday. Weekly bars start with the first week that has a weekday in the month, so a month starting on a weekend doesn't open with the previous month's week. A week that spans two months appears in both.
 - **Limits:** the Worker returns up to 5,000 entries per request (a year of Monthly/Quarterly bars).
-- **Renamed categories or types:** entries with a Category the dashboard doesn't know get one of four spare colors. Rename the lists in `app.js` (`SUBTYPES`) to match.
+- **Names not in the lists** (a new option added in Notion) show in gray until you add them to `GROUPINGS` in `app.js`. "Spatial-Sequencing" with a hyphen counts as Spatial Sequencing.
 - **"The Worker has no /logs route yet"** means Cloudflare still runs the older `worker.js`.

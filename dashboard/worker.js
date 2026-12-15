@@ -178,7 +178,7 @@ export default {
 
 /**
  * GET /logs?from=YYYY-MM-DD&to=YYYY-MM-DD → { logs: [{ id, name, start, stop,
- * category, type, url }] }, for the Work Log dashboard. Read-only. Returns
+ * stage, category, type, url }] }, for the Work Log dashboard. Read-only. Returns
  * finished entries (both Start and Stop set) whose Start falls in the range,
  * oldest first. The dashboard asks for a day either side and trims to its own
  * time zone, since Notion compares dates in UTC.
@@ -213,6 +213,7 @@ async function listLogs(env, from, to) {
         name: titleOf(page),
         start,
         stop,
+        stage: p[PROPS.stage]?.select?.name || '',
         category: p[PROPS.category]?.select?.name || '',
         type: p[PROPS.type]?.select?.name || '',
         url: page.url,
